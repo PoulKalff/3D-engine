@@ -4,12 +4,12 @@ import sys
 import math
 import pygame
 from pygame.time import Clock
-from xml.dom.minidom import parse, Document
 
 
 # --- Variables ---------------------------------
 
 pygame.init()
+Version = 0.2       # completed rewriting to .OBJ-files
 clock = Clock()
 
 # --- Classes -----------------------------------
@@ -132,6 +132,8 @@ class ProjectionViewer:
             sys.exit(f'File path does not exist: {filePath}')
         vertices, faces = [], []
         current_name = 'object'
+        prevVertices = 0             # All vertices in prev. objects must be subjected to deal with absolute nmbering in .OBJ files
+        totalVertices = 0              # All vertices in prev. objects must be subjected to deal with absolute nmbering in .OBJ files
         with open(filePath) as fh:
             for line in fh:
                 if not line or line[0] == '#' or len(line) == 1 :
@@ -140,13 +142,14 @@ class ProjectionViewer:
                 tag = parts[0]
                 if tag == 'v':
                     self.wireframes[-1].vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
+                    prevVertices += 1
                 elif tag == 'f':
-                    face = [int(p.split('/')[0]) - 1 for p in parts[1:]]  # 0-based
-                    self.wireframes[-1].faces.append(face)
+                    face = [int(p.split('/')[0]) for p in parts[1:]]
+                    self.wireframes[-1].faces.append([f - totalVertices for f in face])
                 elif tag == 'o':
                     self.wireframes.append(Wireframe(parts[1]))
-
-
+                    totalVertices += prevVertices
+                    prevVertices = 0
         for wf in self.wireframes:
             wf.extractEdges()
             print("Added object:", wf.name)
@@ -195,10 +198,7 @@ class ProjectionViewer:
             if self.displayEdges:
                 for edge in wireframe.edges:
                     v1, v2 = edge
-
-                    print(len(wireframe.vertices), v1)
-
-                    pygame.draw.aaline(self.screen, self.edgeColor, wireframe.vertices[v1][:2], wireframe.vertices[v2][:2], 1)
+                    pygame.draw.aaline(self.screen, self.edgeColor, wireframe.vertices[v1 - 1][:2], wireframe.vertices[v2 - 1][:2], 1)  # subtract 1, beacuse OBJ is not 0-based!
             if self.displayVertices:
                 for vertice in wireframe.vertices:
                     pygame.draw.circle(self.screen, self.verticeColor, (int(vertice[0]), int(vertice[1])), self.nodeRadius, 0)
@@ -206,7 +206,7 @@ class ProjectionViewer:
                 for face in wireframe.faces:
                     verticeList = []
                     for v in face:
-                        verticeList.append(wireframe.vertices[v - 1][:2])
+                        verticeList.append(wireframe.vertices[v - 1][:2])                   # subtract 1, beacuse OBJ is not 0-based!
                     pygame.draw.polygon(self.screen, self.faceColor, verticeList, 0)
         pygame.display.flip()
 
@@ -268,7 +268,7 @@ class ProjectionViewer:
 # --- Main --------------------------------------
 
 if __name__ == '__main__':
-    pv = ProjectionViewer('ConeAndCircle.obj', (1200, 800))
+    pv = ProjectionViewer('Shapes.obj', (1200, 800))
     pv.run()
 
 # --- Todo --------------------------------------
