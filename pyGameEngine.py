@@ -9,7 +9,7 @@ from pygame.time import Clock
 # --- Variables ---------------------------------
 
 pygame.init()
-Version = 0.2       # completed rewriting to .OBJ-files
+Version = 0.21       # inverted y axis
 clock = Clock()
 
 # --- Classes -----------------------------------
@@ -198,16 +198,31 @@ class ProjectionViewer:
             if self.displayEdges:
                 for edge in wireframe.edges:
                     v1, v2 = edge
-                    pygame.draw.aaline(self.screen, self.edgeColor, wireframe.vertices[v1 - 1][:2], wireframe.vertices[v2 - 1][:2], 1)  # subtract 1, beacuse OBJ is not 0-based!
+                    x1, y1 = wireframe.vertices[v1 - 1][:2]
+                    x2, y2 = wireframe.vertices[v2 - 1][:2]
+                    pygame.draw.aaline( self.screen, 
+                                        self.edgeColor, 
+                                        [x1, self.height - y1],
+                                        [x2, self.height - y2],
+                                        1)  # subtract 1, beacuse OBJ is not 0-based!
             if self.displayVertices:
                 for vertice in wireframe.vertices:
-                    pygame.draw.circle(self.screen, self.verticeColor, (int(vertice[0]), int(vertice[1])), self.nodeRadius, 0)
+                    pygame.draw.circle( self.screen, 
+                                        self.verticeColor, 
+                                        (   int(vertice[0]), 
+                                            int(self.height - vertice[1])), 
+                                            self.nodeRadius, 
+                                            0)
             if self.displayFaces:
                 for face in wireframe.faces:
                     verticeList = []
                     for v in face:
-                        verticeList.append(wireframe.vertices[v - 1][:2])                   # subtract 1, beacuse OBJ is not 0-based!
-                    pygame.draw.polygon(self.screen, self.faceColor, verticeList, 0)
+                        x1, y1 = wireframe.vertices[v - 1][:2] # subtract 1, beacuse OBJ is not 0-based!
+                        verticeList.append([x1, self.height - y1])
+                    pygame.draw.polygon(    self.screen, 
+                                            self.faceColor, 
+                                            verticeList, 
+                                            0)
         pygame.display.flip()
 
 
@@ -274,4 +289,10 @@ if __name__ == '__main__':
 # --- Todo --------------------------------------
 
 
+
+
+# 1. Perspektivprojektion (Få ting længere væk til at krympe)
+# 2. Sortering af flader (Painter's Algorithm)
+# 3. Skjul bagsider (Backface Culling)
+# 4. Tilføj simpel lyssætning (Flat Shading)
 
