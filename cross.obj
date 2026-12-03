@@ -1,8 +1,4 @@
-# FreeCAD v1.1 build4 Arch module
-# https://www.freecad.org
-mtllib stonecross-Extrude.mtl
-o Extrude
-usemtl color_727980
+o Cross
 v -49.680725 -39.85432 0.0
 v -49.680725 -39.85432 -20.0
 v -49.680725 -20.260459 0.0

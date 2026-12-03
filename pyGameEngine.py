@@ -110,11 +110,13 @@ class ProjectionViewer:
         pygame.display.set_caption('PyGame 3D Engine')
         self.background = (10,10,50)
         self.wireframes = []
+        self.vtList = []               # absolute lister, på tværst af alle objekter
+        self.vnList = []               #   gaar noget imod arkitekturen, som opdeler alt andet i wireframes....? TODO, I guess....
         self.verticeColor = (0,255,255)
         self.edgeColor = (255,255,255)
         self.faceColor = (0,0,255)
         self.nodeRadius = 2
-        self.scaleFactor = 0.0025
+        self.scaleFactor = 0.025
         self.moveSpeed = 4.0
         self.rotateSpeed = 0.04
         self.running = False
@@ -143,9 +145,22 @@ class ProjectionViewer:
                 if tag == 'v':
                     self.wireframes[-1].vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
                     prevVertices += 1
+                elif tag == 'vt':
+                    self.vtList.append(parts[1:])
+                elif tag == 'vn':
+                    self.vnList.append(parts[1:])
+
+
+
                 elif tag == 'f':
-                    face = [int(p.split('/')[0]) for p in parts[1:]]
-                    self.wireframes[-1].faces.append([f - totalVertices for f in face])
+                    face = [tuple(int(x) - 1 if x else None for x in (p.split('/') + ['', ''])[:3]) for p in parts[1:]]
+
+#                    print("line", line)
+ #                   print("face", face)
+  #                  sys.exit()
+
+                    self.wireframes[-1].faces.append([f[0] - totalVertices for f in face])
+
                 elif tag == 'o':
                     self.wireframes.append(Wireframe(parts[1]))
                     totalVertices += prevVertices
@@ -198,8 +213,8 @@ class ProjectionViewer:
             if self.displayEdges:
                 for edge in wireframe.edges:
                     v1, v2 = edge
-                    x1, y1 = wireframe.vertices[v1 - 1][:2]
-                    x2, y2 = wireframe.vertices[v2 - 1][:2]
+                    x1, y1 = wireframe.vertices[v1][:2]
+                    x2, y2 = wireframe.vertices[v2][:2]
                     pygame.draw.aaline( self.screen, 
                                         self.edgeColor, 
                                         [x1, self.height - y1],
@@ -217,7 +232,7 @@ class ProjectionViewer:
                 for face in wireframe.faces:
                     verticeList = []
                     for v in face:
-                        x1, y1 = wireframe.vertices[v - 1][:2] # subtract 1, beacuse OBJ is not 0-based!
+                        x1, y1 = wireframe.vertices[v][:2] # subtract 1, beacuse OBJ is not 0-based!
                         verticeList.append([x1, self.height - y1])
                     pygame.draw.polygon(    self.screen, 
                                             self.faceColor, 
@@ -283,11 +298,15 @@ class ProjectionViewer:
 # --- Main --------------------------------------
 
 if __name__ == '__main__':
-    pv = ProjectionViewer('Shapes.obj', (1200, 800))
+    pv = ProjectionViewer('EOB_level1/eye_of_the_beholder_level1.obj', (1600, 1000))
+#    pv = ProjectionViewer('cross.obj', (1600, 1000))
+    pv.displayFaces = False
     pv.run()
+
 
 # --- Todo --------------------------------------
 
+# - Centrere på objektet, eller objekterne..... allerede lavet et forsøg, men virker ikke godt på cross.obj
 
 
 
