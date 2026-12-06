@@ -263,8 +263,8 @@ class Engine:
             self._rotateObjects("X", -0.04)
             self._rotateObjects("Z", 0.04)
             self._scaleObjects(0.06, 450, 500)
-            self._moveObjects('Y', -11)
-            self._moveObjects('X', -16)
+            self._moveObjects('Y', 5)
+            self._moveObjects('X', -12)
             self.counter += 1
 
 
@@ -274,8 +274,8 @@ class Engine:
         # place dungeon in view
         self._scaleObjects(-0.6)
         self._rotateObjects("x", 4.7)
-        self._moveObjects('X', -140)
-        self._moveObjects('Y', 230)
+        self._moveObjects('X', -270)
+        self._moveObjects('Y', 390)
         self.running = True
         self._loop()
 
@@ -284,7 +284,7 @@ class Engine:
         """ Main loop """
         while self.running:
             self.timer += clock.tick(60)
-  #          self.animate()
+            self.animate()
             self.getKeys()
             self.display()
         print('\nDisplay closed...\n')
