@@ -21,6 +21,7 @@ class Wireframe:
         self.vertices = []
         self.edges = []
         self.faces = []
+        self.axes = { 'X': (2, 1), 'Y': (2, 0), 'Z': (0, 1) }
 
 
     def extractEdges(self):
@@ -63,37 +64,19 @@ class Wireframe:
         return (meanX, meanY, meanZ)
 
 
-    def rotateZ(self, center, radians):
-        (cx,cy,cz) = center
+    def rotate(self, axis, radians, center):
+        # Kortlægger hver akse til (cos_indeks, sin_indeks), boer erstatte 3 foelgende funktioner
+        i, j = self.axes[axis.upper()]
+        cos_a = math.cos(radians)
+        sin_a = math.sin(radians)
+        ci, cj = center[i], center[j]
+
         for v in self.vertices:
-            x      = v[0] - cx
-            y      = v[1] - cy
-            d      = math.hypot(y, x)
-            theta  = math.atan2(y, x) + radians
-            v[0] = cx + d * math.cos(theta)
-            v[1] = cy + d * math.sin(theta)
+            a = v[i] - ci
+            b = v[j] - cj
+            v[i] = ci + (a * cos_a - b * sin_a)
+            v[j] = cj + (a * sin_a + b * cos_a)
 
-
-    def rotateX(self, center, radians):
-        (cx,cy,cz) = center
-        for v in self.vertices:
-            y      = v[1] - cy
-            z      = v[2] - cz
-            d      = math.hypot(y, z)
-            theta  = math.atan2(y, z) + radians
-            v[2] = cz + d * math.cos(theta)
-            v[1] = cy + d * math.sin(theta)
-
-
-    def rotateY(self, center, radians):
-        (cx,cy,cz) = center
-        for v in self.vertices:
-            x      = v[0] - cx
-            z      = v[2] - cz
-            d      = math.hypot(x, z)
-            theta  = math.atan2(x, z) + radians
-            v[2] = cz + d * math.cos(theta)
-            v[0] = cx + d * math.sin(theta)
 
 
 
@@ -156,9 +139,6 @@ class Engine:
                     self.vtList.append(parts[1:])
                 elif tag == 'vn':
                     self.vnList.append(parts[1:])
-
-
-
                 elif tag == 'f':
                     face = [tuple(int(x) - 1 if x else None for x in (p.split('/') + ['', ''])[:3]) for p in parts[1:]]
                     self.wireframes[-1].faces.append([f[0] - totalVertices for f in face])
@@ -252,26 +232,31 @@ class Engine:
         """ Move all wireframes along a given axis by d units. """
         for wireframe in self.wireframes:                                   # Move all wireframes, one by one
             wireframe.translate(axis, d)
-#            self.counter += d
- #           print(self.counter)
 
 
-    def _scaleObjects(self, scale, centerX = None, centerY = None):
+    def _scaleObjects(self, scale, x = None, y = None):
         """ Scale all wireframes by a given scale, centred on the centre of the screen. """
-        centre_x = int(self.width  / 2) if centerX is None else centerX 
-        centre_y = int(self.height / 2) if centerY is None else centerY
         for wireframe in self.wireframes:                                   # Scale all wireframes, one by one
+            if x is None:
+                wfCenter = wireframe.findCentre()
+                centre_x, centre_y = wfCenter[:2]
+            else:
+                centre_x, centre_y = x, y
             wireframe.scale((centre_x, centre_y), 1 + scale)
 
 
-    def _rotateObjects(self, axis, theta):
-        for wireframe in self.wireframes:                                   # Rotate all wireframes, one by one
-            getattr(wireframe, 'rotate' + axis)(self.centre, theta)
+    def _rotateObjects(self, axis, radians, x = None, y = None, z = None):
+        for wireframe in self.wireframes:                                   # Rotate all wireframes, one by
+            if x is None:
+                wfCenter = wireframe.findCentre()
+            else:
+                wfCenter = (x, y, z)
+            wireframe.rotate(axis, radians, wfCenter)
 
 
     def animate(self, tick = 100):
         # Turn the Dungeon to starting position
-        if self.timer >= tick and self.counter < 20 :
+        if self.timer >= tick and self.counter < 30 :
             self.timer -= tick
             # Tick every 1/10 second
             self._rotateObjects("Y", -0.04)
@@ -281,23 +266,16 @@ class Engine:
             self._moveObjects('Y', -11)
             self._moveObjects('X', -16)
             self.counter += 1
-#            print(self.counter)
-
 
 
     def run(self):
         """ Start the main loop from outside """
         print('Program running... press <ESC> to quit')
-   #     self.commonCentre = self._findCommonCentre()
-
         # place dungeon in view
         self._scaleObjects(-0.6)
-        self._rotateObjects("X", 4.7)
+        self._rotateObjects("x", 4.7)
         self._moveObjects('X', -140)
         self._moveObjects('Y', 230)
-
-
-
         self.running = True
         self._loop()
 
@@ -306,7 +284,7 @@ class Engine:
         """ Main loop """
         while self.running:
             self.timer += clock.tick(60)
-            self.animate()
+  #          self.animate()
             self.getKeys()
             self.display()
         print('\nDisplay closed...\n')
