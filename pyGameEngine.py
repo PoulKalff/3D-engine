@@ -37,11 +37,11 @@ class Wireframe:
     def translate(self, axis, d):
         """ Add constant 'd' to the coordinate 'axis' of each node of a wireframe """
         for v in self.vertices:
-            if axis == 'x':
+            if axis == 'X':
                 v[0] += d
-            elif axis == 'y':
+            elif axis == 'Y':
                 v[1] += d
-            elif axis == 'z':
+            elif axis == 'Z':
                 v[2] += d
 
 
@@ -97,7 +97,7 @@ class Wireframe:
 
 
 
-class ProjectionViewer:
+class Engine:
     """ Displays 3D objects on a Pygame screen """
 
     def __init__(self, path, size):
@@ -110,6 +110,7 @@ class ProjectionViewer:
         pygame.display.set_caption('PyGame 3D Engine')
         self.background = (10,10,50)
         self.wireframes = []
+        self.vList  = []        # vertices
         self.vtList = []               # absolute lister, på tværst af alle objekter
         self.vnList = []               #   gaar noget imod arkitekturen, som opdeler alt andet i wireframes....? TODO, I guess....
         self.verticeColor = (0,255,255)
@@ -119,13 +120,14 @@ class ProjectionViewer:
         self.scaleFactor = 0.025
         self.moveSpeed = 4.0
         self.rotateSpeed = 0.04
+        self.timer = 0
+        self.counter = 0
         self.running = False
         self._keysHeld = []
         self.displayVertices = True
         self.displayEdges = True
         self.displayFaces = True
         self.readFile(self.path)
-        self.selectedObject = len(self.wireframes)
 
 
     def readFile(self, filePath):
@@ -145,6 +147,11 @@ class ProjectionViewer:
                 if tag == 'v':
                     self.wireframes[-1].vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
                     prevVertices += 1
+
+
+
+
+
                 elif tag == 'vt':
                     self.vtList.append(parts[1:])
                 elif tag == 'vn':
@@ -154,13 +161,7 @@ class ProjectionViewer:
 
                 elif tag == 'f':
                     face = [tuple(int(x) - 1 if x else None for x in (p.split('/') + ['', ''])[:3]) for p in parts[1:]]
-
-#                    print("line", line)
- #                   print("face", face)
-  #                  sys.exit()
-
                     self.wireframes[-1].faces.append([f[0] - totalVertices for f in face])
-
                 elif tag == 'o':
                     self.wireframes.append(Wireframe(parts[1]))
                     totalVertices += prevVertices
@@ -173,7 +174,7 @@ class ProjectionViewer:
             print("   ", len(wf.faces), "Faces")
 
 
-    def _getKeys(self):
+    def getKeys(self):
         """ Registers which keys are held down and which are released, then moves view accordingly """
         for event in pygame.event.get():
             if event.type == pygame.KEYDOWN:
@@ -192,12 +193,12 @@ class ProjectionViewer:
                     self._keysHeld.remove(event.key)
 
         # Process keys being held down...
-        if pygame.K_z in self._keysHeld:     self._scaleObjects(1 - self.scaleFactor)        # Z
-        if pygame.K_x in self._keysHeld:     self._scaleObjects(1 + self.scaleFactor)        # X
-        if pygame.K_UP in self._keysHeld:    self._moveObjects('y', -self.moveSpeed)         # Up
-        if pygame.K_DOWN in self._keysHeld:  self._moveObjects('y',  self.moveSpeed)         # Down
-        if pygame.K_RIGHT in self._keysHeld: self._moveObjects('x',  self.moveSpeed)         # Right
-        if pygame.K_LEFT in self._keysHeld:  self._moveObjects('x', -self.moveSpeed)         # Left
+        if pygame.K_z in self._keysHeld:     self._scaleObjects(-self.scaleFactor)        # Z
+        if pygame.K_x in self._keysHeld:     self._scaleObjects(+self.scaleFactor)        # X
+        if pygame.K_UP in self._keysHeld:    self._moveObjects('Y', -self.moveSpeed)         # Up
+        if pygame.K_DOWN in self._keysHeld:  self._moveObjects('Y',  self.moveSpeed)         # Down
+        if pygame.K_RIGHT in self._keysHeld: self._moveObjects('X',  self.moveSpeed)         # Right
+        if pygame.K_LEFT in self._keysHeld:  self._moveObjects('X', -self.moveSpeed)         # Left
         if pygame.K_s in self._keysHeld:     self._rotateObjects('X', -self.rotateSpeed)     # S
         if pygame.K_w in self._keysHeld:     self._rotateObjects('X',  self.rotateSpeed)     # W
         if pygame.K_a in self._keysHeld:     self._rotateObjects('Y',  self.rotateSpeed)     # A
@@ -206,7 +207,7 @@ class ProjectionViewer:
         if pygame.K_q in self._keysHeld:     self._rotateObjects('Z', -self.rotateSpeed)     # Q
         
 
-    def _display(self):
+    def display(self):
         """ Draw the wireframes on the screen. """
         self.screen.fill(self.background)
         for wireframe in self.wireframes:
@@ -249,38 +250,54 @@ class ProjectionViewer:
 
     def _moveObjects(self, axis, d):
         """ Move all wireframes along a given axis by d units. """
-        if self.selectedObject == len(self.wireframes) : # All objects are selected
-            for wireframe in self.wireframes:
-                wireframe.translate(axis, d)
-        else:
-            self.wireframes[self.selectedObject].translate(axis, d)
+        for wireframe in self.wireframes:                                   # Move all wireframes, one by one
+            wireframe.translate(axis, d)
+#            self.counter += d
+ #           print(self.counter)
 
 
-    def _scaleObjects(self, scale):
+    def _scaleObjects(self, scale, centerX = None, centerY = None):
         """ Scale all wireframes by a given scale, centred on the centre of the screen. """
-        centre_x = self.width  / 2
-        centre_y = self.height / 2
-        if self.selectedObject == len(self.wireframes) : # All objects are selected
-            for wireframe in self.wireframes:
-                wireframe.scale((centre_x, centre_y), scale)
-        else:
-            self.wireframes[self.selectedObject].scale((centre_x, centre_y), scale)
+        centre_x = int(self.width  / 2) if centerX is None else centerX 
+        centre_y = int(self.height / 2) if centerY is None else centerY
+        for wireframe in self.wireframes:                                   # Scale all wireframes, one by one
+            wireframe.scale((centre_x, centre_y), 1 + scale)
 
 
     def _rotateObjects(self, axis, theta):
-        """ Rotate one or all wireframe about their centre, along a given axis by a given angle. """
-        if self.selectedObject == len(self.wireframes) : # All objects are selected
-            for wireframe in self.wireframes:
-                getattr(wireframe, 'rotate' + axis)(self.centre, theta)
-        else:
-            getattr(self.wireframes[self.selectedObject], 'rotate' + axis)(self.centre, theta)
+        for wireframe in self.wireframes:                                   # Rotate all wireframes, one by one
+            getattr(wireframe, 'rotate' + axis)(self.centre, theta)
+
+
+    def animate(self, tick = 100):
+        # Turn the Dungeon to starting position
+        if self.timer >= tick and self.counter < 20 :
+            self.timer -= tick
+            # Tick every 1/10 second
+            self._rotateObjects("Y", -0.04)
+            self._rotateObjects("X", -0.04)
+            self._rotateObjects("Z", 0.04)
+            self._scaleObjects(0.06, 450, 500)
+            self._moveObjects('Y', -11)
+            self._moveObjects('X', -16)
+            self.counter += 1
+#            print(self.counter)
 
 
 
     def run(self):
         """ Start the main loop from outside """
         print('Program running... press <ESC> to quit')
-        self.commonCentre = self._findCommonCentre()
+   #     self.commonCentre = self._findCommonCentre()
+
+        # place dungeon in view
+        self._scaleObjects(-0.6)
+        self._rotateObjects("X", 4.7)
+        self._moveObjects('X', -140)
+        self._moveObjects('Y', 230)
+
+
+
         self.running = True
         self._loop()
 
@@ -288,9 +305,10 @@ class ProjectionViewer:
     def _loop(self):
         """ Main loop """
         while self.running:
-            self._getKeys()
-            self._display()
-            clock.tick(60)
+            self.timer += clock.tick(60)
+            self.animate()
+            self.getKeys()
+            self.display()
         print('\nDisplay closed...\n')
         pygame.quit()
 
@@ -298,20 +316,15 @@ class ProjectionViewer:
 # --- Main --------------------------------------
 
 if __name__ == '__main__':
-    pv = ProjectionViewer('EOB_level1/eye_of_the_beholder_level1.obj', (1600, 1000))
-#    pv = ProjectionViewer('cross.obj', (1600, 1000))
-    pv.displayFaces = False
-    pv.run()
+    objEngine = Engine('EOB_level1/eye_of_the_beholder_level1.obj', (1600, 1000))
+    objEngine.displayFaces = False
+    objEngine.displayVertices = False
+    objEngine.run()
 
 
 # --- Todo --------------------------------------
-
-# - Centrere på objektet, eller objekterne..... allerede lavet et forsøg, men virker ikke godt på cross.obj
-
-
-
-# 1. Perspektivprojektion (Få ting længere væk til at krympe)
-# 2. Sortering af flader (Painter's Algorithm)
-# 3. Skjul bagsider (Backface Culling)
-# 4. Tilføj simpel lyssætning (Flat Shading)
+# - 1. Perspektivprojektion (Få ting længere væk til at krympe)
+# - 2. Sortering af flader (Painter's Algorithm)
+# - 3. Skjul bagsider (Backface Culling)
+# - 4. Tilføj simpel lyssætning (Flat Shading)
 
