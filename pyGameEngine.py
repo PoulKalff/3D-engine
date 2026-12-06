@@ -16,12 +16,15 @@ clock = Clock()
 
 class Wireframe:
     """ Class to contain wireframes handled by viewer-class """
+    AXESARRAY1 = {'X': 0, 'Y': 1, 'Z': 2}
+    AXESARRAY2 = {'X': (2, 1), 'Y': (2, 0), 'Z': (0, 1)}
+
+
     def __init__(self, name):
         self.name = name
         self.vertices = []
         self.edges = []
         self.faces = []
-        self.axes = { 'X': (2, 1), 'Y': (2, 0), 'Z': (0, 1) }
 
 
     def extractEdges(self):
@@ -37,13 +40,9 @@ class Wireframe:
 
     def translate(self, axis, d):
         """ Add constant 'd' to the coordinate 'axis' of each node of a wireframe """
+        i = self.AXESARRAY1[axis.upper()]
         for v in self.vertices:
-            if axis == 'X':
-                v[0] += d
-            elif axis == 'Y':
-                v[1] += d
-            elif axis == 'Z':
-                v[2] += d
+            v[i] += d
 
 
     def scale(self, center, scale):
@@ -65,8 +64,8 @@ class Wireframe:
 
 
     def rotate(self, axis, radians, center):
-        # Kortlægger hver akse til (cos_indeks, sin_indeks), boer erstatte 3 foelgende funktioner
-        i, j = self.axes[axis.upper()]
+        # Kortlægger hver akse til (cos_indeks, sin_indeks)
+        i, j = self.AXESARRAY2[axis.upper()]
         cos_a = math.cos(radians)
         sin_a = math.sin(radians)
         ci, cj = center[i], center[j]
@@ -91,9 +90,8 @@ class Engine:
         self.centre = (self.width / 2, self.height / 2, 200)  # Center of 3D space
         self.screen = pygame.display.set_mode((self.width, self.height))
         pygame.display.set_caption('PyGame 3D Engine')
-        self.background = (10,10,50)
+        self.background = (10, 10, 50)
         self.wireframes = []
-        self.vList  = []        # vertices
         self.vtList = []               # absolute lister, på tværst af alle objekter
         self.vnList = []               #   gaar noget imod arkitekturen, som opdeler alt andet i wireframes....? TODO, I guess....
         self.verticeColor = (0,255,255)
@@ -128,13 +126,10 @@ class Engine:
                 parts = line.split()
                 tag = parts[0]
                 if tag == 'v':
+                    if not self.wireframes:         # hvis OBJ-filen ikke angiver navn foer foerste wireframes
+                        self.wireframes.append(Wireframe(current_name))
                     self.wireframes[-1].vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
                     prevVertices += 1
-
-
-
-
-
                 elif tag == 'vt':
                     self.vtList.append(parts[1:])
                 elif tag == 'vn':
@@ -173,8 +168,8 @@ class Engine:
                     self._keysHeld.remove(event.key)
 
         # Process keys being held down...
-        if pygame.K_z in self._keysHeld:     self._scaleObjects(-self.scaleFactor)        # Z
-        if pygame.K_x in self._keysHeld:     self._scaleObjects(+self.scaleFactor)        # X
+        if pygame.K_z in self._keysHeld:     self._scaleObjects(-self.scaleFactor)           # Z
+        if pygame.K_x in self._keysHeld:     self._scaleObjects(+self.scaleFactor)           # X
         if pygame.K_UP in self._keysHeld:    self._moveObjects('Y', -self.moveSpeed)         # Up
         if pygame.K_DOWN in self._keysHeld:  self._moveObjects('Y',  self.moveSpeed)         # Down
         if pygame.K_RIGHT in self._keysHeld: self._moveObjects('X',  self.moveSpeed)         # Right
@@ -254,7 +249,7 @@ class Engine:
             wireframe.rotate(axis, radians, wfCenter)
 
 
-    def animate(self, tick = 100):
+    def animate(self, tick = 50):
         # Turn the Dungeon to starting position
         if self.timer >= tick and self.counter < 30 :
             self.timer -= tick
@@ -301,8 +296,10 @@ if __name__ == '__main__':
 
 
 # --- Todo --------------------------------------
-# - 1. Perspektivprojektion (Få ting længere væk til at krympe)
-# - 2. Sortering af flader (Painter's Algorithm)
-# - 3. Skjul bagsider (Backface Culling)
-# - 4. Tilføj simpel lyssætning (Flat Shading)
+
+# - Perspektivprojektion (Få ting længere væk til at krympe)
+# - Tegn XYZ-akse (on/off)
+# - Sortering af flader (Painter's Algorithm)
+# - Skjul bagsider (Backface Culling)
+# - Tilføj simpel lyssætning (Flat Shading)
 
