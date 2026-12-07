@@ -97,10 +97,11 @@ class Engine:
         self.verticeColor = (0,255,255)
         self.edgeColor = (255,255,255)
         self.faceColor = (0,0,255)
-        self.nodeRadius = 2
+        self.fov = 500  # Synsvidde / brændvidde (jo højere tal, jo mere "zoom")
         self.scaleFactor = 0.025
         self.moveSpeed = 4.0
         self.rotateSpeed = 0.04
+        self.useProjection = True
         self.timer = 0
         self.counter = 0
         self.running = False
@@ -161,6 +162,8 @@ class Engine:
                     self.displayEdges = not self.displayEdges
                 elif event.key == pygame.K_3:
                     self.displayFaces = not self.displayFaces
+                elif event.key == pygame.K_4:
+                    self.useProjection = not self.useProjection
                 else:
                     self._keysHeld.append(event.key)
             elif event.type == pygame.KEYUP:
@@ -180,40 +183,55 @@ class Engine:
         if pygame.K_d in self._keysHeld:     self._rotateObjects('Y', -self.rotateSpeed)     # D
         if pygame.K_e in self._keysHeld:     self._rotateObjects('Z',  self.rotateSpeed)     # E
         if pygame.K_q in self._keysHeld:     self._rotateObjects('Z', -self.rotateSpeed)     # Q
+
         
+
+    def projection(self, v):
+        """ Konverter et 3D-punkt [x, y, z] til 2D-skærmkoordinater med perspektiv """
+        # Undgå division med 0 og punkter bag kameraet
+        if v[2] <= 1:
+            return None
+
+        # Beregn afstand fra skærmens centrum
+        dx = v[0] - self.width / 2
+        dy = v[1] - self.height / 2
+
+        # Perspektiv-skalering (jo større z, jo mindre faktor)
+        factor = self.fov / v[2]
+        screen_x = self.width / 2 + dx * factor
+        screen_y = self.height - (self.height / 2 + dy * factor)
+        return (screen_x, screen_y)
+
+
 
     def display(self):
         """ Draw the wireframes on the screen. """
         self.screen.fill(self.background)
         for wireframe in self.wireframes:
+            # Vælg mellem perspektiv-projektion eller flad (ortografisk) visning
+            if self.useProjection:
+                projected = [self.projection(v) for v in wireframe.vertices]
+            else:
+                projected = [(v[0], self.height - v[1]) for v in wireframe.vertices]
+
             if self.displayEdges:
                 for edge in wireframe.edges:
                     v1, v2 = edge
-                    x1, y1 = wireframe.vertices[v1][:2]
-                    x2, y2 = wireframe.vertices[v2][:2]
-                    pygame.draw.aaline( self.screen, 
-                                        self.edgeColor, 
-                                        [x1, self.height - y1],
-                                        [x2, self.height - y2],
-                                        1)  # subtract 1, beacuse OBJ is not 0-based!
+                    p1, p2 = projected[v1], projected[v2]
+                    if p1 and p2:
+                        pygame.draw.aaline(self.screen, self.edgeColor, p1, p2, 1)
+
             if self.displayVertices:
-                for vertice in wireframe.vertices:
-                    pygame.draw.circle( self.screen, 
-                                        self.verticeColor, 
-                                        (   int(vertice[0]), 
-                                            int(self.height - vertice[1])), 
-                                            self.nodeRadius, 
-                                            0)
+                for p in projected:
+                    if p:
+                        pygame.draw.circle(self.screen, self.verticeColor, (int(p[0]), int(p[1])), 2, 0)
+
             if self.displayFaces:
                 for face in wireframe.faces:
-                    verticeList = []
-                    for v in face:
-                        x1, y1 = wireframe.vertices[v][:2] # subtract 1, beacuse OBJ is not 0-based!
-                        verticeList.append([x1, self.height - y1])
-                    pygame.draw.polygon(    self.screen, 
-                                            self.faceColor, 
-                                            verticeList, 
-                                            0)
+                    verticeList = [projected[v] for v in face if projected[v] is not None]
+                    if len(verticeList) >= 3:
+                        pygame.draw.polygon(self.screen, self.faceColor, verticeList, 0)
+
         pygame.display.flip()
 
 
@@ -297,8 +315,8 @@ if __name__ == '__main__':
 
 # --- Todo --------------------------------------
 
-# - Perspektivprojektion (Få ting længere væk til at krympe)
 # - Tegn XYZ-akse (on/off)
+# - Zoom ind, bevaeg dig frem i Dungeon'en
 # - Sortering af flader (Painter's Algorithm)
 # - Skjul bagsider (Backface Culling)
 # - Tilføj simpel lyssætning (Flat Shading)
