@@ -249,7 +249,7 @@ class Engine:
             wireframe.rotate(axis, radians, wfCenter)
 
 
-    def animate(self, tick = 50):
+    def animate(self, tick = 100):
         # Turn the Dungeon to starting position
         if self.timer >= tick and self.counter < 30 :
             self.timer -= tick
@@ -289,7 +289,7 @@ class Engine:
 # --- Main --------------------------------------
 
 if __name__ == '__main__':
-    objEngine = Engine('EOB_level1/eye_of_the_beholder_level1.obj', (1600, 1000))
+    objEngine = Engine('objects/eye_of_the_beholder_level1.obj', (1600, 1000))
     objEngine.displayFaces = False
     objEngine.displayVertices = False
     objEngine.run()
