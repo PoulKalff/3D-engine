@@ -289,7 +289,7 @@ class Engine:
 # --- Main --------------------------------------
 
 if __name__ == '__main__':
-    objEngine = Engine('objects/eye_of_the_beholder_level1.obj', (1600, 1000))
+    objEngine = Engine('objects/eobLevel1.obj', (1600, 1000))
     objEngine.displayFaces = False
     objEngine.displayVertices = False
     objEngine.run()
