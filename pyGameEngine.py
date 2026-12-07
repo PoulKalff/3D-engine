@@ -46,12 +46,12 @@ class Wireframe:
 
 
     def scale(self, center, scale):
-        """ Scale the wireframe from the centre of the screen """
-        (centre_x, centre_y) = center
+        """ Scale the wireframe around a 3D center point """
+        (centre_x, centre_y, centre_z) = center
         for v in self.vertices:
             v[0] = centre_x + scale * (v[0] - centre_x)
             v[1] = centre_y + scale * (v[1] - centre_y)
-            v[2] *= scale
+            v[2] = centre_z + scale * (v[2] - centre_z)
 
 
     def findCentre(self):
@@ -173,10 +173,12 @@ class Engine:
         # Process keys being held down...
         if pygame.K_z in self._keysHeld:     self._scaleObjects(-self.scaleFactor)           # Z
         if pygame.K_x in self._keysHeld:     self._scaleObjects(+self.scaleFactor)           # X
-        if pygame.K_UP in self._keysHeld:    self._moveObjects('Y', -self.moveSpeed)         # Up
-        if pygame.K_DOWN in self._keysHeld:  self._moveObjects('Y',  self.moveSpeed)         # Down
         if pygame.K_RIGHT in self._keysHeld: self._moveObjects('X',  self.moveSpeed)         # Right
         if pygame.K_LEFT in self._keysHeld:  self._moveObjects('X', -self.moveSpeed)         # Left
+        if pygame.K_UP in self._keysHeld:    self._moveObjects('Y', -self.moveSpeed)         # Up
+        if pygame.K_DOWN in self._keysHeld:  self._moveObjects('Y',  self.moveSpeed)         # Down
+        if pygame.K_r in self._keysHeld:     self._moveObjects('Z', -self.moveSpeed * 5)     # Ryk tættere på
+        if pygame.K_f in self._keysHeld:     self._moveObjects('Z', +self.moveSpeed * 5)     # Ryk længere væk
         if pygame.K_s in self._keysHeld:     self._rotateObjects('X', -self.rotateSpeed)     # S
         if pygame.K_w in self._keysHeld:     self._rotateObjects('X',  self.rotateSpeed)     # W
         if pygame.K_a in self._keysHeld:     self._rotateObjects('Y',  self.rotateSpeed)     # A
@@ -247,15 +249,14 @@ class Engine:
             wireframe.translate(axis, d)
 
 
-    def _scaleObjects(self, scale, x = None, y = None):
-        """ Scale all wireframes by a given scale, centred on the centre of the screen. """
-        for wireframe in self.wireframes:                                   # Scale all wireframes, one by one
+    def _scaleObjects(self, scale, x = None, y = None, z = None):
+        """ Scale all wireframes by a given scale around a 3D center point. """
+        for wireframe in self.wireframes:
             if x is None:
                 wfCenter = wireframe.findCentre()
-                centre_x, centre_y = wfCenter[:2]
             else:
-                centre_x, centre_y = x, y
-            wireframe.scale((centre_x, centre_y), 1 + scale)
+                wfCenter = (x, y, z)
+            wireframe.scale(wfCenter, 1 + scale)
 
 
     def _rotateObjects(self, axis, radians, x = None, y = None, z = None):
@@ -275,7 +276,7 @@ class Engine:
             self._rotateObjects("Y", -0.04)
             self._rotateObjects("X", -0.04)
             self._rotateObjects("Z", 0.04)
-            self._scaleObjects(0.06, 450, 500)
+            self._scaleObjects(0.06, 450, 500, 200)
             self._moveObjects('Y', 5)
             self._moveObjects('X', -12)
             self.counter += 1
@@ -316,7 +317,6 @@ if __name__ == '__main__':
 # --- Todo --------------------------------------
 
 # - Tegn XYZ-akse (on/off)
-# - Zoom ind, bevaeg dig frem i Dungeon'en
 # - Sortering af flader (Painter's Algorithm)
 # - Skjul bagsider (Backface Culling)
 # - Tilføj simpel lyssætning (Flat Shading)
