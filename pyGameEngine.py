@@ -9,7 +9,7 @@ from pygame.time import Clock
 # --- Variables ---------------------------------
 
 pygame.init()
-Version = 0.21       # inverted y axis
+Version = 0.25       # added gizmo
 clock = Clock()
 
 # --- Classes -----------------------------------
@@ -101,14 +101,17 @@ class Engine:
         self.scaleFactor = 0.025
         self.moveSpeed = 4.0
         self.rotateSpeed = 0.04
+        self.displayVertices = True
+        self.displayEdges = True
+        self.displayFaces = True
         self.useProjection = True
+        self.backfaceCulling = True
+        self.displayGizmo = True
         self.timer = 0
         self.counter = 0
         self.running = False
         self._keysHeld = []
-        self.displayVertices = True
-        self.displayEdges = True
-        self.displayFaces = True
+        self._createAxisGizmo()
         self.readFile(self.path)
 
 
@@ -164,6 +167,10 @@ class Engine:
                     self.displayFaces = not self.displayFaces
                 elif event.key == pygame.K_4:
                     self.useProjection = not self.useProjection
+                elif event.key == pygame.K_5:
+                    self.backfaceCulling = not self.backfaceCulling
+                elif event.key == pygame.K_6:
+                    self.displayGizmo = not self.displayGizmo
                 else:
                     self._keysHeld.append(event.key)
             elif event.type == pygame.KEYUP:
@@ -186,7 +193,19 @@ class Engine:
         if pygame.K_e in self._keysHeld:     self._rotateObjects('Z',  self.rotateSpeed)     # E
         if pygame.K_q in self._keysHeld:     self._rotateObjects('Z', -self.rotateSpeed)     # Q
 
-        
+
+    def _createAxisGizmo(self):
+        """ Opretter en lille 3D-akse-indikator (X=Rød, Y=Grøn, Z=Blå) """
+        self.axisGizmo = Wireframe('gizmo')
+        self.axisGizmo.vertices = [
+            [0, 0, 0],    # Indeks 0: Centrum
+            [40, 0, 0],   # Indeks 1: X-akse
+            [0, 40, 0],   # Indeks 2: Y-akse
+            [0, 0, 40]    # Indeks 3: Z-akse
+        ]
+        self.gizmoFont = pygame.font.SysFont('Arial', 14, bold=True)
+        self.displayGizmo = True
+
 
     def projection(self, v):
         """ Konverter et 3D-punkt [x, y, z] til 2D-skærmkoordinater med perspektiv """
@@ -215,23 +234,31 @@ class Engine:
             else:
                 projected = [(v[0], self.height - v[1]) for v in wireframe.vertices]
 
-            # 2. Tegn solide flader (Painter's Algorithm: bagerst til forrest)
+            # 2. Tegn solide flader (Painter's Algorithm + Backface Culling)
             if self.displayFaces:
-                # Saml (gennemsnitlig Z-dybde, flade) for alle flader
                 faces_with_depth = []
                 for face in wireframe.faces:
+                    verticeList = [projected[v] for v in face if projected[v] is not None]
+                    if len(verticeList) < 3:
+                        continue
+
+                    # Backface Culling: Tjek om fladen vender væk fra kameraet
+                    if self.backfaceCulling:
+                        p0, p1, p2 = verticeList[0], verticeList[1], verticeList[2]
+                        cross = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+                        if cross >= 0:  # Vender væk fra kameraet -> spring over!
+                            continue
+
                     avg_z = sum(wireframe.vertices[v][2] for v in face) / len(face)
-                    faces_with_depth.append((avg_z, face))
+                    faces_with_depth.append((avg_z, verticeList))
 
                 # Sorter så højeste Z (længst væk) kommer først
                 faces_with_depth.sort(key=lambda item: item[0], reverse=True)
 
-                for avg_z, face in faces_with_depth:
-                    verticeList = [projected[v] for v in face if projected[v] is not None]
-                    if len(verticeList) >= 3:
-                        pygame.draw.polygon(self.screen, self.faceColor, verticeList, 0)
-                        if self.displayEdges:
-                            pygame.draw.polygon(self.screen, self.edgeColor, verticeList, 1)
+                for avg_z, verticeList in faces_with_depth:
+                    pygame.draw.polygon(self.screen, self.faceColor, verticeList, 0)
+                    if self.displayEdges:
+                        pygame.draw.polygon(self.screen, self.edgeColor, verticeList, 1)
 
             # 3. Hvis flader er slået fra (tast 3), tegn kun det rene trådnet
             elif self.displayEdges:
@@ -246,7 +273,23 @@ class Engine:
                 for p in projected:
                     if p:
                         pygame.draw.circle(self.screen, self.verticeColor, (int(p[0]), int(p[1])), 2, 0)
+
+        # Tegn 3D-akse-indikator (X=Rød, Y=Grøn, Z=Blå) fast i nederste venstre hjørne
+        if self.displayGizmo:
+            gx, gy = 70, self.height - 70
+            axes_info = [
+                (1, (255, 60, 60),  'X'),
+                (2, (60, 255, 60),  'Y'),
+                (3, (80, 140, 255), 'Z')
+            ]
+            for idx, color, label in axes_info:
+                vx, vy, _ = self.axisGizmo.vertices[idx]
+                end_pos = (int(gx + vx), int(gy - vy))  # Minus vy fordi Pygame Y peger nedad
+                pygame.draw.line(self.screen, color, (gx, gy), end_pos, 2)
+                text = self.gizmoFont.render(label, True, color)
+                self.screen.blit(text, (end_pos[0] + 4, end_pos[1] - 8))
         pygame.display.flip()
+
 
 
     def _findCommonCentre(self):
@@ -272,12 +315,13 @@ class Engine:
 
 
     def _rotateObjects(self, axis, radians, x = None, y = None, z = None):
-        for wireframe in self.wireframes:                                   # Rotate all wireframes, one by
+        for wireframe in self.wireframes:              # Rotate all wireframes, one by one
             if x is None:
                 wfCenter = wireframe.findCentre()
             else:
                 wfCenter = (x, y, z)
             wireframe.rotate(axis, radians, wfCenter)
+        self.axisGizmo.rotate(axis, radians, (0, 0, 0))
 
 
     def animate(self, tick = 100):
@@ -292,7 +336,6 @@ class Engine:
                 self._moveObjects('Y', 5)
                 self._moveObjects('X', -12)
             if self.counter > 10:
-                print("going")
                 self._moveObjects('Z', -100)
             self.counter += 1
 
@@ -324,14 +367,11 @@ class Engine:
 
 if __name__ == '__main__':
     objEngine = Engine('objects/eobLevel1.obj', (1600, 1000))
-    objEngine.displayFaces = False
     objEngine.displayVertices = False
     objEngine.run()
 
 
 # --- Todo --------------------------------------
 
-# - Tegn XYZ-akse (on/off)
-# - Skjul bagsider (Backface Culling)
 # - Tilføj simpel lyssætning (Flat Shading)
 
