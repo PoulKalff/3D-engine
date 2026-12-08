@@ -205,35 +205,47 @@ class Engine:
         return (screen_x, screen_y)
 
 
-
     def display(self):
         """ Draw the wireframes on the screen. """
         self.screen.fill(self.background)
         for wireframe in self.wireframes:
-            # Vælg mellem perspektiv-projektion eller flad (ortografisk) visning
+            # 1. Beregn 2D-skærmpunkter (med eller uden perspektiv)
             if self.useProjection:
                 projected = [self.projection(v) for v in wireframe.vertices]
             else:
                 projected = [(v[0], self.height - v[1]) for v in wireframe.vertices]
 
-            if self.displayEdges:
+            # 2. Tegn solide flader (Painter's Algorithm: bagerst til forrest)
+            if self.displayFaces:
+                # Saml (gennemsnitlig Z-dybde, flade) for alle flader
+                faces_with_depth = []
+                for face in wireframe.faces:
+                    avg_z = sum(wireframe.vertices[v][2] for v in face) / len(face)
+                    faces_with_depth.append((avg_z, face))
+
+                # Sorter så højeste Z (længst væk) kommer først
+                faces_with_depth.sort(key=lambda item: item[0], reverse=True)
+
+                for avg_z, face in faces_with_depth:
+                    verticeList = [projected[v] for v in face if projected[v] is not None]
+                    if len(verticeList) >= 3:
+                        pygame.draw.polygon(self.screen, self.faceColor, verticeList, 0)
+                        if self.displayEdges:
+                            pygame.draw.polygon(self.screen, self.edgeColor, verticeList, 1)
+
+            # 3. Hvis flader er slået fra (tast 3), tegn kun det rene trådnet
+            elif self.displayEdges:
                 for edge in wireframe.edges:
                     v1, v2 = edge
                     p1, p2 = projected[v1], projected[v2]
                     if p1 and p2:
                         pygame.draw.aaline(self.screen, self.edgeColor, p1, p2, 1)
 
+            # 4. Tegn hjørnepunkter (tast 1)
             if self.displayVertices:
                 for p in projected:
                     if p:
                         pygame.draw.circle(self.screen, self.verticeColor, (int(p[0]), int(p[1])), 2, 0)
-
-            if self.displayFaces:
-                for face in wireframe.faces:
-                    verticeList = [projected[v] for v in face if projected[v] is not None]
-                    if len(verticeList) >= 3:
-                        pygame.draw.polygon(self.screen, self.faceColor, verticeList, 0)
-
         pygame.display.flip()
 
 
@@ -272,7 +284,6 @@ class Engine:
         # Turn the Dungeon to starting position
         if self.timer >= tick and self.counter < 75 :
             self.timer -= tick
-            # Tick every 1/10 second
             if self.counter < 30:
                 self._rotateObjects("Y", -0.04)
                 self._rotateObjects("X", -0.04)
@@ -321,7 +332,6 @@ if __name__ == '__main__':
 # --- Todo --------------------------------------
 
 # - Tegn XYZ-akse (on/off)
-# - Sortering af flader (Painter's Algorithm)
 # - Skjul bagsider (Backface Culling)
 # - Tilføj simpel lyssætning (Flat Shading)
 
