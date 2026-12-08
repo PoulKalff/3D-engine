@@ -270,15 +270,19 @@ class Engine:
 
     def animate(self, tick = 100):
         # Turn the Dungeon to starting position
-        if self.timer >= tick and self.counter < 30 :
+        if self.timer >= tick and self.counter < 75 :
             self.timer -= tick
             # Tick every 1/10 second
-            self._rotateObjects("Y", -0.04)
-            self._rotateObjects("X", -0.04)
-            self._rotateObjects("Z", 0.04)
-            self._scaleObjects(0.06, 450, 500, 200)
-            self._moveObjects('Y', 5)
-            self._moveObjects('X', -12)
+            if self.counter < 30:
+                self._rotateObjects("Y", -0.04)
+                self._rotateObjects("X", -0.04)
+                self._rotateObjects("Z", 0.04)
+                self._scaleObjects(0.06, 450, 500, 200)
+                self._moveObjects('Y', 5)
+                self._moveObjects('X', -12)
+            if self.counter > 10:
+                print("going")
+                self._moveObjects('Z', -100)
             self.counter += 1
 
 
