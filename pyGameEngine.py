@@ -9,7 +9,7 @@ from pygame.time import Clock
 # --- Variables ---------------------------------
 
 pygame.init()
-Version = 0.25       # added gizmo
+Version = 0.26       # Lys
 clock = Clock()
 
 # --- Classes -----------------------------------
@@ -96,11 +96,15 @@ class Engine:
         self.vnList = []               #   gaar noget imod arkitekturen, som opdeler alt andet i wireframes....? TODO, I guess....
         self.verticeColor = (0,255,255)
         self.edgeColor = (255,255,255)
-        self.faceColor = (0,0,255)
+        self.faceColor = (180, 170, 150)     # Lys sandsten giver meget tydeligere skygger end mørkeblå
+        self.lightPos = [800, 600, 200]
+        lx, ly, lz = 0.4, 0.7, -0.6
+        length = math.hypot(lx, ly, lz)
+        self.lightDir = (lx / length, ly / length, lz / length)
         self.fov = 500  # Synsvidde / brændvidde (jo højere tal, jo mere "zoom")
         self.scaleFactor = 0.025
         self.moveSpeed = 4.0
-        self.rotateSpeed = 0.04
+        self.rotateSpeed = 2
         self.displayVertices = True
         self.displayEdges = True
         self.displayFaces = True
@@ -192,6 +196,50 @@ class Engine:
         if pygame.K_d in self._keysHeld:     self._rotateObjects('Y', -self.rotateSpeed)     # D
         if pygame.K_e in self._keysHeld:     self._rotateObjects('Z',  self.rotateSpeed)     # E
         if pygame.K_q in self._keysHeld:     self._rotateObjects('Z', -self.rotateSpeed)     # Q
+        # Lys
+        if pygame.K_i in self._keysHeld:     self.lightPos[1] += self.moveSpeed * 5   # Op
+        if pygame.K_k in self._keysHeld:     self.lightPos[1] -= self.moveSpeed * 5   # Ned
+        if pygame.K_j in self._keysHeld:     self.lightPos[0] -= self.moveSpeed * 5   # Venstre
+        if pygame.K_l in self._keysHeld:     self.lightPos[0] += self.moveSpeed * 5   # Højre
+        if pygame.K_u in self._keysHeld:     self.lightPos[2] -= self.moveSpeed * 5   # Tættere på
+        if pygame.K_o in self._keysHeld:     self.lightPos[2] += self.moveSpeed * 5   # Længere væk
+
+
+
+    def _shadeColor(self, v0, v1, v2):
+        """ Beregn lysstyrke (Flat Shading) ud fra vinklen mellem fladen og self.lightPos """
+        # 1. Find fladens normal via krydsprodukt
+        ux, uy, uz = v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]
+        vx, vy, vz = v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]
+
+        nx = vy * uz - vz * uy
+        ny = vz * ux - vx * uz
+        nz = vx * uy - vy * ux
+
+        n_len = math.hypot(nx, ny, nz)
+        if n_len == 0:
+            return self.faceColor
+        nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
+
+        # 2. Find retningen fra fladen (v0) hen mod den gule lyskilde
+        lx = self.lightPos[0] - v0[0]
+        ly = self.lightPos[1] - v0[1]
+        lz = self.lightPos[2] - v0[2]
+
+        l_len = math.hypot(lx, ly, lz)
+        if l_len == 0:
+            return self.faceColor
+        lx, ly, lz = lx / l_len, ly / l_len, lz / l_len
+
+        # 3. Prikprodukt (-1 til +1) og høj kontrast (0.15 i skygge til 1.0 i fuldt lys)
+        dot = nx * lx + ny * ly + nz * lz
+        intensity = max(0.15, min(1.0, 0.15 + 0.85 * max(0.0, dot)))
+
+        return (
+            int(self.faceColor[0] * intensity),
+            int(self.faceColor[1] * intensity),
+            int(self.faceColor[2] * intensity),
+        )
 
 
     def _createAxisGizmo(self):
@@ -234,7 +282,7 @@ class Engine:
             else:
                 projected = [(v[0], self.height - v[1]) for v in wireframe.vertices]
 
-            # 2. Tegn solide flader (Painter's Algorithm + Backface Culling)
+            # 2. Tegn solide flader (Painter's Algorithm + Backface Culling + Flat Shading)
             if self.displayFaces:
                 faces_with_depth = []
                 for face in wireframe.faces:
@@ -246,17 +294,21 @@ class Engine:
                     if self.backfaceCulling:
                         p0, p1, p2 = verticeList[0], verticeList[1], verticeList[2]
                         cross = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
-                        if cross >= 0:  # Vender væk fra kameraet -> spring over!
+                        if cross >= 0:
                             continue
 
+                    # Beregn farve ud fra fladens 3D-vinkel mod lyset
+                    v0, v1, v2 = wireframe.vertices[face[0]], wireframe.vertices[face[1]], wireframe.vertices[face[2]]
+                    shaded_color = self._shadeColor(v0, v1, v2)
+
                     avg_z = sum(wireframe.vertices[v][2] for v in face) / len(face)
-                    faces_with_depth.append((avg_z, verticeList))
+                    faces_with_depth.append((avg_z, verticeList, shaded_color))
 
                 # Sorter så højeste Z (længst væk) kommer først
                 faces_with_depth.sort(key=lambda item: item[0], reverse=True)
 
-                for avg_z, verticeList in faces_with_depth:
-                    pygame.draw.polygon(self.screen, self.faceColor, verticeList, 0)
+                for avg_z, verticeList, shaded_color in faces_with_depth:
+                    pygame.draw.polygon(self.screen, shaded_color, verticeList, 0)
                     if self.displayEdges:
                         pygame.draw.polygon(self.screen, self.edgeColor, verticeList, 1)
 
@@ -274,7 +326,14 @@ class Engine:
                     if p:
                         pygame.draw.circle(self.screen, self.verticeColor, (int(p[0]), int(p[1])), 2, 0)
 
-        # Tegn 3D-akse-indikator (X=Rød, Y=Grøn, Z=Blå) fast i nederste venstre hjørne
+        # Tegn den gule lyskilde i 3D-rummet
+        light_2d = self.projection(self.lightPos) if self.useProjection else (self.lightPos[0], self.height - self.lightPos[1])
+        if light_2d:
+            lx_2d, ly_2d = int(light_2d[0]), int(light_2d[1])
+            pygame.draw.circle(self.screen, (255, 230, 50), (lx_2d, ly_2d), 10, 0)
+            pygame.draw.circle(self.screen, (255, 255, 200), (lx_2d, ly_2d), 4, 0)
+
+        # 5. Tegn 3D-akse-indikator (X=Rød, Y=Grøn, Z=Blå) fast i nederste venstre hjørne
         if self.displayGizmo:
             gx, gy = 70, self.height - 70
             axes_info = [
@@ -284,10 +343,11 @@ class Engine:
             ]
             for idx, color, label in axes_info:
                 vx, vy, _ = self.axisGizmo.vertices[idx]
-                end_pos = (int(gx + vx), int(gy - vy))  # Minus vy fordi Pygame Y peger nedad
+                end_pos = (int(gx + vx), int(gy - vy))
                 pygame.draw.line(self.screen, color, (gx, gy), end_pos, 2)
                 text = self.gizmoFont.render(label, True, color)
                 self.screen.blit(text, (end_pos[0] + 4, end_pos[1] - 8))
+
         pygame.display.flip()
 
 
@@ -314,7 +374,8 @@ class Engine:
             wireframe.scale(wfCenter, 1 + scale)
 
 
-    def _rotateObjects(self, axis, radians, x = None, y = None, z = None):
+    def _rotateObjects(self, axis, degrees, x = None, y = None, z = None):
+        radians = math.radians(degrees)
         for wireframe in self.wireframes:              # Rotate all wireframes, one by one
             if x is None:
                 wfCenter = wireframe.findCentre()
@@ -329,12 +390,12 @@ class Engine:
         if self.timer >= tick and self.counter < 75 :
             self.timer -= tick
             if self.counter < 30:
-                self._rotateObjects("Y", -0.04)
-                self._rotateObjects("X", -0.04)
-                self._rotateObjects("Z", 0.04)
+                self._rotateObjects("Y", -2.3)
+                self._rotateObjects("X", -2.3)
+                self._rotateObjects("Z", 2.3)
                 self._scaleObjects(0.06, 450, 500, 200)
                 self._moveObjects('Y', 5)
-                self._moveObjects('X', -12)
+                self._moveObjects('X', -6)
             if self.counter > 10:
                 self._moveObjects('Z', -100)
             self.counter += 1
@@ -343,9 +404,12 @@ class Engine:
     def run(self):
         """ Start the main loop from outside """
         print('Program running... press <ESC> to quit')
+        # Placer solen lige oppe over og foran banens faktiske centrum
+        cx, cy, cz = self._findCommonCentre()
+        self.lightPos = [cx, cy + 300, cz - 300]
         # place dungeon in view
-        self._scaleObjects(-0.6)
-        self._rotateObjects("x", 4.7)
+        self._scaleObjects(-0.4)
+        self._rotateObjects("x", 270)
         self._moveObjects('X', -270)
         self._moveObjects('Y', 390)
         self.running = True
@@ -373,5 +437,4 @@ if __name__ == '__main__':
 
 # --- Todo --------------------------------------
 
-# - Tilføj simpel lyssætning (Flat Shading)
-
+# - Mouse control
