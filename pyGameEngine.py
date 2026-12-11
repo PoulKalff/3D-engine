@@ -9,7 +9,7 @@ from pygame.time import Clock
 # --- Variables ---------------------------------
 
 pygame.init()
-Version = 0.26       # Lys
+Version = 0.261       # leveled view, added step forward/back
 clock = Clock()
 
 # --- Classes -----------------------------------
@@ -89,7 +89,7 @@ class Engine:
         self.height = size[1]
         self.centre = (self.width / 2, self.height / 2, 200)  # Center of 3D space
         self.screen = pygame.display.set_mode((self.width, self.height))
-        pygame.display.set_caption('PyGame 3D Engine')
+        pygame.display.set_caption("PyGame 3D Engine")
         self.background = (10, 10, 50)
         self.wireframes = []
         self.vtList = []               # absolute lister, på tværst af alle objekter
@@ -175,6 +175,12 @@ class Engine:
                     self.backfaceCulling = not self.backfaceCulling
                 elif event.key == pygame.K_6:
                     self.displayGizmo = not self.displayGizmo
+                elif event.key == pygame.K_0:
+                    self._levelView()
+                elif event.key == pygame.K_p:               # Move one tile forward
+                    self._moveObjects('Z', -100)
+                elif event.key == ord('æ'):                 # Move one tile backward
+                    self._moveObjects('Z', 100)
                 else:
                     self._keysHeld.append(event.key)
             elif event.type == pygame.KEYUP:
@@ -204,6 +210,31 @@ class Engine:
         if pygame.K_u in self._keysHeld:     self.lightPos[2] -= self.moveSpeed * 5   # Tættere på
         if pygame.K_o in self._keysHeld:     self.lightPos[2] += self.moveSpeed * 5   # Længere væk
 
+
+    def _levelView(self):
+        """ Retter banen i vater omkring kameraet (0° ændring hvis den allerede er i vater) """
+        cam_x, cam_y, cam_z = self.width / 2, self.height / 2, 0
+
+        # 1. Ret Z-hældning (roll)
+        yx, yy, _ = self.axisGizmo.vertices[2]
+        roll = math.degrees(math.atan2(yx, yy))
+        roll_diff = ((roll + 45) % 90) - 45
+        if abs(roll_diff) > 0.001:
+            self._rotateObjects('Z', roll_diff, cam_x, cam_y, cam_z)
+
+        # 2. Ret X-hældning (pitch)
+        _, yy, yz = self.axisGizmo.vertices[2]
+        pitch = math.degrees(math.atan2(yz, yy))
+        pitch_diff = ((pitch + 45) % 90) - 45
+        if abs(pitch_diff) > 0.001:
+            self._rotateObjects('X', pitch_diff, cam_x, cam_y, cam_z)
+
+        # 3. Ret Y-retning (yaw)
+        xx, _, xz = self.axisGizmo.vertices[1]
+        yaw = math.degrees(math.atan2(xz, xx))
+        yaw_diff = ((yaw + 45) % 90) - 45
+        if abs(yaw_diff) > 0.001:
+            self._rotateObjects('Y', yaw_diff, cam_x, cam_y, cam_z)
 
 
     def _shadeColor(self, v0, v1, v2):
@@ -255,10 +286,39 @@ class Engine:
         self.displayGizmo = True
 
 
+    def _clipNearPlane(self, polygon, near=1.0):
+        """ Klipper en 3D-flade ved kameraets near-plane (z = near) med Sutherland-Hodgman """
+        if not polygon:
+            return []
+
+        clipped = []
+        num_verts = len(polygon)
+
+        for i in range(num_verts):
+            curr_v = polygon[i]
+            next_v = polygon[(i + 1) % num_verts]
+            curr_inside = curr_v[2] >= near
+            next_inside = next_v[2] >= near
+
+            # Hvis nuværende punkt er foran linsen, beholder vi det
+            if curr_inside:
+                clipped.append(curr_v)
+
+            # Hvis kanten krydser glaspladen (én inde, én ude), beregn skæringspunktet
+            if curr_inside != next_inside:
+                t = (near - curr_v[2]) / (next_v[2] - curr_v[2])
+                ix = curr_v[0] + t * (next_v[0] - curr_v[0])
+                iy = curr_v[1] + t * (next_v[1] - curr_v[1])
+                clipped.append([ix, iy, near])
+
+        return clipped
+
+
+
     def projection(self, v):
         """ Konverter et 3D-punkt [x, y, z] til 2D-skærmkoordinater med perspektiv """
-        # Undgå division med 0 og punkter bag kameraet
-        if v[2] <= 1:
+        # Tillad punkter helt ned til near-plane (1.0) efter klipning
+        if v[2] < 0.99:
             return None
 
         # Beregn afstand fra skærmens centrum
@@ -276,19 +336,25 @@ class Engine:
         """ Draw the wireframes on the screen. """
         self.screen.fill(self.background)
         for wireframe in self.wireframes:
-            # 1. Beregn 2D-skærmpunkter (med eller uden perspektiv)
+            # 1. Beregn 2D-skærmpunkter til kanter og punkter
             if self.useProjection:
                 projected = [self.projection(v) for v in wireframe.vertices]
             else:
                 projected = [(v[0], self.height - v[1]) for v in wireframe.vertices]
 
-            # 2. Tegn solide flader (Painter's Algorithm + Backface Culling + Flat Shading)
+            # 2. Tegn solide flader (Near Plane Clipping + Painter's Algorithm + Backface Culling + Flat Shading)
             if self.displayFaces:
                 faces_with_depth = []
                 for face in wireframe.faces:
-                    verticeList = [projected[v] for v in face if projected[v] is not None]
-                    if len(verticeList) < 3:
-                        continue
+                    poly_3d = [wireframe.vertices[v] for v in face]
+
+                    if self.useProjection:
+                        poly_3d = self._clipNearPlane(poly_3d, near=1.0)
+                        if len(poly_3d) < 3:
+                            continue
+                        verticeList = [self.projection(v) for v in poly_3d]
+                    else:
+                        verticeList = [(v[0], self.height - v[1]) for v in poly_3d]
 
                     # Backface Culling: Tjek om fladen vender væk fra kameraet
                     if self.backfaceCulling:
@@ -297,12 +363,14 @@ class Engine:
                         if cross >= 0:
                             continue
 
-                    # Beregn farve ud fra fladens 3D-vinkel mod lyset
-                    v0, v1, v2 = wireframe.vertices[face[0]], wireframe.vertices[face[1]], wireframe.vertices[face[2]]
-                    shaded_color = self._shadeColor(v0, v1, v2)
+                    # Beregn farve ud fra de klippede 3D-punkter
+                    shaded_color = self._shadeColor(poly_3d[0], poly_3d[1], poly_3d[2])
 
-                    avg_z = sum(wireframe.vertices[v][2] for v in face) / len(face)
-                    faces_with_depth.append((avg_z, verticeList, shaded_color))
+                    # Kombiner gennemsnitlig Z med tætteste hjørne (min_z) for bedre dybdesortering
+                    avg_z = sum(v[2] for v in poly_3d) / len(poly_3d)
+                    min_z = min(v[2] for v in poly_3d)
+                    sort_z = (avg_z + min_z) / 2
+                    faces_with_depth.append((sort_z, verticeList, shaded_color))
 
                 # Sorter så højeste Z (længst væk) kommer først
                 faces_with_depth.sort(key=lambda item: item[0], reverse=True)
@@ -347,9 +415,7 @@ class Engine:
                 pygame.draw.line(self.screen, color, (gx, gy), end_pos, 2)
                 text = self.gizmoFont.render(label, True, color)
                 self.screen.blit(text, (end_pos[0] + 4, end_pos[1] - 8))
-
         pygame.display.flip()
-
 
 
     def _findCommonCentre(self):
@@ -387,17 +453,19 @@ class Engine:
 
     def animate(self, tick = 100):
         # Turn the Dungeon to starting position
-        if self.timer >= tick and self.counter < 75 :
+        if self.timer >= tick and self.counter < 40 :
             self.timer -= tick
             if self.counter < 30:
                 self._rotateObjects("Y", -2.3)
                 self._rotateObjects("X", -2.3)
                 self._rotateObjects("Z", 2.3)
-                self._scaleObjects(0.06, 450, 500, 200)
-                self._moveObjects('Y', 5)
-                self._moveObjects('X', -6)
-            if self.counter > 10:
-                self._moveObjects('Z', -100)
+                self._moveObjects('Y', 2)
+                self._moveObjects('X', 12.3)
+            else:
+                self._moveObjects('Z', -60)
+            if self.counter == 39:
+                self._levelView()
+                self._moveObjects('Z', -40)
             self.counter += 1
 
 
@@ -408,8 +476,7 @@ class Engine:
         cx, cy, cz = self._findCommonCentre()
         self.lightPos = [cx, cy + 300, cz - 300]
         # place dungeon in view
-        self._scaleObjects(-0.4)
-        self._rotateObjects("x", 270)
+        self._rotateObjects("X", 270)
         self._moveObjects('X', -270)
         self._moveObjects('Y', 390)
         self.running = True
@@ -432,9 +499,13 @@ class Engine:
 if __name__ == '__main__':
     objEngine = Engine('objects/eobLevel1.obj', (1600, 1000))
     objEngine.displayVertices = False
+    objEngine.backfaceCulling = False
     objEngine.run()
 
 
 # --- Todo --------------------------------------
 
 # - Mouse control
+# - Real camera... whatever that is
+
+
