@@ -2,6 +2,7 @@
 import os
 import sys
 import math
+import json
 import pygame
 from pygame.time import Clock
 
@@ -9,7 +10,7 @@ from pygame.time import Clock
 # --- Variables ---------------------------------
 
 pygame.init()
-Version = 0.261       # leveled view, added step forward/back
+Version = 0.3       # added json-file to load level boundaries
 clock = Clock()
 
 # --- Classes -----------------------------------
@@ -87,7 +88,6 @@ class Engine:
         self.path = path
         self.width = size[0]
         self.height = size[1]
-        self.centre = (self.width / 2, self.height / 2, 200)  # Center of 3D space
         self.screen = pygame.display.set_mode((self.width, self.height))
         pygame.display.set_caption("PyGame 3D Engine")
         self.background = (10, 10, 50)
@@ -97,7 +97,8 @@ class Engine:
         self.verticeColor = (0,255,255)
         self.edgeColor = (255,255,255)
         self.faceColor = (180, 170, 150)     # Lys sandsten giver meget tydeligere skygger end mørkeblå
-        self.lightPos = [800, 600, 200]
+        self.lightPos = [1000, 600, 500]
+        self.torch_range = 2000.0
         lx, ly, lz = 0.4, 0.7, -0.6
         length = math.hypot(lx, ly, lz)
         self.lightDir = (lx / length, ly / length, lz / length)
@@ -105,11 +106,11 @@ class Engine:
         self.scaleFactor = 0.025
         self.moveSpeed = 4.0
         self.rotateSpeed = 2
-        self.displayVertices = True
+        self.displayVertices = False
         self.displayEdges = True
         self.displayFaces = True
         self.useProjection = True
-        self.backfaceCulling = True
+        self.backfaceCulling = False
         self.displayGizmo = True
         self.timer = 0
         self.counter = 0
@@ -123,6 +124,9 @@ class Engine:
         """Load an OBJ file into one or more Wireframes."""
         if not os.path.exists(filePath):
             sys.exit(f'File path does not exist: {filePath}')
+        # Read the array-map first
+        with open(filePath[:-3] + "json") as fh:
+            self.levelArray = json.load(fh)
         vertices, faces = [], []
         current_name = 'object'
         prevVertices = 0             # All vertices in prev. objects must be subjected to deal with absolute nmbering in .OBJ files
@@ -177,38 +181,46 @@ class Engine:
                     self.displayGizmo = not self.displayGizmo
                 elif event.key == pygame.K_0:
                     self._levelView()
-                elif event.key == pygame.K_p:               # Move one tile forward
+                elif event.key == pygame.K_w:                 # Move forward
                     self._moveObjects('Z', -100)
-                elif event.key == ord('æ'):                 # Move one tile backward
+                elif event.key == pygame.K_s:                 # Move backward
                     self._moveObjects('Z', 100)
+                elif event.key == pygame.K_e:                 # Turn 90 degrees left around camera
+                    self._rotateObjects('Y', -90, self.width / 2, self.height / 2, 0)
+                elif event.key == pygame.K_q:                 # Turn 90 degrees right around camera
+                    self._rotateObjects('Y', 90, self.width / 2, self.height / 2, 0)
+                elif event.key == pygame.K_a:                 # Sidestep one tile left
+                    self._moveObjects('X', 100)
+                elif event.key == pygame.K_d:                 # Sidestep one tile right
+                    self._moveObjects('X', -100)
                 else:
                     self._keysHeld.append(event.key)
             elif event.type == pygame.KEYUP:
                 if event.key in self._keysHeld:
                     self._keysHeld.remove(event.key)
 
-        # Process keys being held down...
-        if pygame.K_z in self._keysHeld:     self._scaleObjects(-self.scaleFactor)           # Z
-        if pygame.K_x in self._keysHeld:     self._scaleObjects(+self.scaleFactor)           # X
+        # Process keys being held down...                                                    # CAMERA
+        if ord("å") in self._keysHeld:     self._scaleObjects(-self.scaleFactor)             # 
+        if ord("ø") in self._keysHeld:     self._scaleObjects(+self.scaleFactor)             # 
         if pygame.K_RIGHT in self._keysHeld: self._moveObjects('X',  self.moveSpeed)         # Right
         if pygame.K_LEFT in self._keysHeld:  self._moveObjects('X', -self.moveSpeed)         # Left
         if pygame.K_UP in self._keysHeld:    self._moveObjects('Y', -self.moveSpeed)         # Up
         if pygame.K_DOWN in self._keysHeld:  self._moveObjects('Y',  self.moveSpeed)         # Down
-        if pygame.K_r in self._keysHeld:     self._moveObjects('Z', -self.moveSpeed * 5)     # Ryk tættere på
-        if pygame.K_f in self._keysHeld:     self._moveObjects('Z', +self.moveSpeed * 5)     # Ryk længere væk
-        if pygame.K_s in self._keysHeld:     self._rotateObjects('X', -self.rotateSpeed)     # S
-        if pygame.K_w in self._keysHeld:     self._rotateObjects('X',  self.rotateSpeed)     # W
-        if pygame.K_a in self._keysHeld:     self._rotateObjects('Y',  self.rotateSpeed)     # A
-        if pygame.K_d in self._keysHeld:     self._rotateObjects('Y', -self.rotateSpeed)     # D
-        if pygame.K_e in self._keysHeld:     self._rotateObjects('Z',  self.rotateSpeed)     # E
-        if pygame.K_q in self._keysHeld:     self._rotateObjects('Z', -self.rotateSpeed)     # Q
-        # Lys
-        if pygame.K_i in self._keysHeld:     self.lightPos[1] += self.moveSpeed * 5   # Op
-        if pygame.K_k in self._keysHeld:     self.lightPos[1] -= self.moveSpeed * 5   # Ned
-        if pygame.K_j in self._keysHeld:     self.lightPos[0] -= self.moveSpeed * 5   # Venstre
-        if pygame.K_l in self._keysHeld:     self.lightPos[0] += self.moveSpeed * 5   # Højre
-        if pygame.K_u in self._keysHeld:     self.lightPos[2] -= self.moveSpeed * 5   # Tættere på
-        if pygame.K_o in self._keysHeld:     self.lightPos[2] += self.moveSpeed * 5   # Længere væk
+        if pygame.K_p in self._keysHeld:     self._moveObjects('Z', -self.moveSpeed * 5)     # Ryk tættere på
+        if ord("æ") in self._keysHeld:       self._moveObjects('Z', +self.moveSpeed * 5)     # Ryk længere væk
+        if pygame.K_k in self._keysHeld:     self._rotateObjects('X', -self.rotateSpeed)     # 
+        if pygame.K_i in self._keysHeld:     self._rotateObjects('X',  self.rotateSpeed)     # 
+        if pygame.K_j in self._keysHeld:     self._rotateObjects('Y',  self.rotateSpeed)     # 
+        if pygame.K_l in self._keysHeld:     self._rotateObjects('Y', -self.rotateSpeed)     # 
+        if pygame.K_o in self._keysHeld:     self._rotateObjects('Z',  self.rotateSpeed)     # 
+        if pygame.K_u in self._keysHeld:     self._rotateObjects('Z', -self.rotateSpeed)     # 
+                                                                                             # LIGHT
+#        if pygame.K_i in self._keysHeld:     self.lightPos[1] += self.moveSpeed * 5   # Op
+#        if pygame.K_k in self._keysHeld:     self.lightPos[1] -= self.moveSpeed * 5   # Ned
+#        if pygame.K_j in self._keysHeld:     self.lightPos[0] -= self.moveSpeed * 5   # Venstre
+#        if pygame.K_l in self._keysHeld:     self.lightPos[0] += self.moveSpeed * 5   # Højre
+#        if pygame.K_u in self._keysHeld:     self.lightPos[2] -= self.moveSpeed * 5   # Tættere på
+#        if pygame.K_o in self._keysHeld:     self.lightPos[2] += self.moveSpeed * 5   # Længere væk
 
 
     def _levelView(self):
@@ -237,8 +249,27 @@ class Engine:
             self._rotateObjects('Y', yaw_diff, cam_x, cam_y, cam_z)
 
 
+    def _snapToGrid(self):
+        """ Centrerer kameraet præcis midt i et 100x100-felt """
+        cam_x, cam_y, cam_z = self.width / 2, self.height / 2, 0.0
+
+        # Brug det laveste X og Z koordinat i banen som stabilt nulpunkt for gitteret
+        min_x = min(v[0] for v in self.wireframes[0].vertices)
+        min_y = min(v[1] for v in self.wireframes[0].vertices)
+        min_z = min(v[2] for v in self.wireframes[0].vertices)
+
+        # Midten af et 100x100 felt ligger 50 enheder inde fra ydervæggen (min_x / min_z)
+        shift_x = -(((min_x - cam_x) % 100.0) - 50.0)
+        shift_y = -(((min_y - cam_y) % 100.0) - 50.0)
+        shift_z = -(((min_z - cam_z) % 100.0) - 50.0)
+
+        self._moveObjects('X', shift_x)
+        self._moveObjects('Y', shift_y - 15)    # Gaa op til 65 for at faa øjenhøjde  
+        self._moveObjects('Z', shift_z)
+
+
     def _shadeColor(self, v0, v1, v2):
-        """ Beregn lysstyrke (Flat Shading) ud fra vinklen mellem fladen og self.lightPos """
+        """ Beregn lysstyrke med fakkel-effekt (vinkel + afstands-dæmpning) """
         # 1. Find fladens normal via krydsprodukt
         ux, uy, uz = v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]
         vx, vy, vz = v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]
@@ -252,19 +283,30 @@ class Engine:
             return self.faceColor
         nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
 
-        # 2. Find retningen fra fladen (v0) hen mod den gule lyskilde
-        lx = self.lightPos[0] - v0[0]
-        ly = self.lightPos[1] - v0[1]
-        lz = self.lightPos[2] - v0[2]
+        # 2. Brug fladens midtpunkt i stedet for kun ét hjørne (v0)
+        cx = (v0[0] + v1[0] + v2[0]) / 3.0
+        cy = (v0[1] + v1[1] + v2[1]) / 3.0
+        cz = (v0[2] + v1[2] + v2[2]) / 3.0
 
+        lx = self.lightPos[0] - cx
+        ly = self.lightPos[1] - cy
+        lz = self.lightPos[2] - cz
+
+        # l_len er den præcise afstand fra faklen til væggen!
         l_len = math.hypot(lx, ly, lz)
         if l_len == 0:
             return self.faceColor
         lx, ly, lz = lx / l_len, ly / l_len, lz / l_len
 
-        # 3. Prikprodukt (-1 til +1) og høj kontrast (0.15 i skygge til 1.0 i fuldt lys)
-        dot = nx * lx + ny * ly + nz * lz
-        intensity = max(0.15, min(1.0, 0.15 + 0.85 * max(0.0, dot)))
+        # 3. Vinkel-lys (0.0 til 1.0)
+        dot = max(0.0, nx * lx + ny * ly + nz * lz)
+
+        # 4. Fakkel-rækkevidde: fuldt lys tæt på, fader ud over torch_range (f.eks. 600 enheder)
+        distance_factor = max(0.0, 1.0 - (l_len / self.torch_range))
+
+        # Kombiner nærlys på sidevægge med direkte vinkellys
+        intensity = 0.08 + (distance_factor ** 1.5) * (0.45 + 0.55 * dot)
+        intensity = min(1.0, intensity)
 
         return (
             int(self.faceColor[0] * intensity),
@@ -465,16 +507,16 @@ class Engine:
                 self._moveObjects('Z', -60)
             if self.counter == 39:
                 self._levelView()
-                self._moveObjects('Z', -40)
+                self._moveObjects('Z', -60)
+                self._snapToGrid()
+                self.lightPos = [self.width / 2, self.height / 2 + 10,  8]
+                self.torch_range = 600.0
             self.counter += 1
 
 
     def run(self):
         """ Start the main loop from outside """
         print('Program running... press <ESC> to quit')
-        # Placer solen lige oppe over og foran banens faktiske centrum
-        cx, cy, cz = self._findCommonCentre()
-        self.lightPos = [cx, cy + 300, cz - 300]
         # place dungeon in view
         self._rotateObjects("X", 270)
         self._moveObjects('X', -270)
@@ -497,15 +539,12 @@ class Engine:
 # --- Main --------------------------------------
 
 if __name__ == '__main__':
-    objEngine = Engine('objects/eobLevel1.obj', (1600, 1000))
-    objEngine.displayVertices = False
-    objEngine.backfaceCulling = False
+    objEngine = Engine('objects/EyeOfTheBeholder/level1.obj', (1600, 1000))
     objEngine.run()
 
 
 # --- Todo --------------------------------------
-
 # - Mouse control
-# - Real camera... whatever that is
-
+# - Wall boundaries
+# - Step forward-animation (som Grimrock)
 
