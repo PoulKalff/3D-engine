@@ -10,7 +10,7 @@ from pygame.time import Clock
 # --- Variables ---------------------------------
 
 pygame.init()
-Version = 0.3       # added json-file to load level boundaries
+Version = 0.1       # check array to confine movement to dungeon
 clock = Clock()
 
 # --- Classes -----------------------------------
@@ -78,6 +78,11 @@ class Wireframe:
             v[j] = cj + (a * sin_a + b * cos_a)
 
 
+class Player:
+    """ Info on the player in the game """
+
+    def __init__(self):
+        self.position = [0, 0]
 
 
 class Engine:
@@ -115,6 +120,7 @@ class Engine:
         self.timer = 0
         self.counter = 0
         self.running = False
+        self.player = Player()
         self._keysHeld = []
         self._createAxisGizmo()
         self.readFile(self.path)
@@ -124,9 +130,15 @@ class Engine:
         """Load an OBJ file into one or more Wireframes."""
         if not os.path.exists(filePath):
             sys.exit(f'File path does not exist: {filePath}')
-        # Read the array-map first
+        # Read the array-map
         with open(filePath[:-3] + "json") as fh:
             self.levelArray = json.load(fh)
+        # Read the info file
+        with open(filePath[:-3] + "inf") as fh:
+            options = json.load(fh)
+            self.player.position[0] = options["player_start"]["x"]
+            self.player.position[1] = options["player_start"]["y"]
+            self.player.direction = options["player_start"]["direction"]
         vertices, faces = [], []
         current_name = 'object'
         prevVertices = 0             # All vertices in prev. objects must be subjected to deal with absolute nmbering in .OBJ files
@@ -161,6 +173,29 @@ class Engine:
             print("   ", len(wf.faces), "Faces")
 
 
+    def checkMove(self, moveDirection):
+        """ Checks whether it is possible to move to a given field """
+        possible = False
+        x, y = self.player.position
+        worldDirection = (self.player.direction + moveDirection) % 4
+        match worldDirection:
+            case 0:  # North
+                x -= 1
+            case 1:  # East
+                y += 1
+            case 2:  # South
+                x += 1
+            case 3:  # West
+                y -= 1
+        if x < 0 or y < 0 or x > 21 or y > 21:
+            return False
+        if self.levelArray[x][y]:
+            self.player.position[0] = x
+            self.player.position[1] = y
+            possible = True
+        return possible
+
+
     def getKeys(self):
         """ Registers which keys are held down and which are released, then moves view accordingly """
         for event in pygame.event.get():
@@ -182,17 +217,23 @@ class Engine:
                 elif event.key == pygame.K_0:
                     self._levelView()
                 elif event.key == pygame.K_w:                 # Move forward
-                    self._moveObjects('Z', -100)
+                    if self.checkMove(0):
+                        self._moveObjects('Z', -100)
                 elif event.key == pygame.K_s:                 # Move backward
-                    self._moveObjects('Z', 100)
-                elif event.key == pygame.K_e:                 # Turn 90 degrees left around camera
+                    if self.checkMove(2):
+                        self._moveObjects('Z', 100)
+                elif event.key == pygame.K_e:                 # Turn 90 degrees right around camera
+                    self.player.direction = (self.player.direction + 1) % 4
                     self._rotateObjects('Y', -90, self.width / 2, self.height / 2, 0)
-                elif event.key == pygame.K_q:                 # Turn 90 degrees right around camera
+                elif event.key == pygame.K_q:                 # Turn 90 degrees left around camera
+                    self.player.direction = (self.player.direction - 1) % 4
                     self._rotateObjects('Y', 90, self.width / 2, self.height / 2, 0)
                 elif event.key == pygame.K_a:                 # Sidestep one tile left
-                    self._moveObjects('X', 100)
+                    if self.checkMove(3):
+                        self._moveObjects('X', 100)
                 elif event.key == pygame.K_d:                 # Sidestep one tile right
-                    self._moveObjects('X', -100)
+                    if self.checkMove(1):
+                        self._moveObjects('X', -100)
                 else:
                     self._keysHeld.append(event.key)
             elif event.type == pygame.KEYUP:
@@ -544,7 +585,5 @@ if __name__ == '__main__':
 
 
 # --- Todo --------------------------------------
+# - Step forward-animation (som Grimrock) (interpolation/lerp)
 # - Mouse control
-# - Wall boundaries
-# - Step forward-animation (som Grimrock)
-

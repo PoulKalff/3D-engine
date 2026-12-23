@@ -1,0 +1,7 @@
+{
+  "player_start": {
+    "x": 8,
+    "y": 5,
+    "direction": 1
+  }
+}
